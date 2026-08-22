@@ -14,10 +14,13 @@ CREATE TABLE IF NOT EXISTS payment_request (
     state VARCHAR(32) NOT NULL,
     funds_mutation_id VARCHAR(36),
     payment_result_json TEXT,
+    lease_owner VARCHAR(64),
+    lease_expires_at DATETIME(6),
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     UNIQUE KEY uk_payment_request_identity (payer_id, operation_type, idempotency_key),
-    UNIQUE KEY uk_payment_request_funds_mutation (funds_mutation_id)
+    UNIQUE KEY uk_payment_request_funds_mutation (funds_mutation_id),
+    KEY idx_payment_request_recovery (state, updated_at, lease_expires_at)
 ) ENGINE=InnoDB;
 
 -- 站点间费用表

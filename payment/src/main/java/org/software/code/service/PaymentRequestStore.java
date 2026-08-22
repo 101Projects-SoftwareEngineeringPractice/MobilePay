@@ -6,6 +6,7 @@ import org.software.code.mapper.PaymentRequestMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 @Service
 public class PaymentRequestStore {
@@ -20,6 +21,21 @@ public class PaymentRequestStore {
 
     @Transactional(propagation=Propagation.REQUIRES_NEW)
     public void complete(PaymentRequest request,ReceiptTransaction receipt){if(receipt!=null)requests.insertReceiptIgnore(receipt);requests.updateById(request);}
+
+    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    public void completeLeased(PaymentRequest request,ReceiptTransaction receipt){
+        if(receipt!=null)requests.insertReceiptIgnore(receipt);
+        if(requests.completeIfLeaseHeld(request)!=1)throw new IllegalStateException("Payment Request recovery lease was lost");
+    }
+
+    @Transactional(readOnly=true,propagation=Propagation.REQUIRES_NEW)
+    public List<String> findRecoverableIds(long stuckMillis,int limit){return requests.findRecoverableIds(Math.multiplyExact(stuckMillis,1000L),limit);}
+
+    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    public boolean acquireLease(String id,String owner,long stuckMillis,long leaseMillis){return requests.acquireLease(id,owner,Math.multiplyExact(stuckMillis,1000L),Math.multiplyExact(leaseMillis,1000L))==1;}
+
+    @Transactional(readOnly=true,propagation=Propagation.REQUIRES_NEW)
+    public PaymentRequest findById(String id){return requests.selectById(id);}
 
     @Transactional(propagation=Propagation.REQUIRES_NEW)
     public void markUnknown(String requestId){requests.markUnknown(requestId);}

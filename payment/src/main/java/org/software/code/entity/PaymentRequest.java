@@ -10,5 +10,6 @@ public class PaymentRequest {
     private Long payerId; private String operationType; private String idempotencyKey; private String requestFingerprint;
     private Long targetId; private String targetName; private Integer targetType; private BigDecimal amount; private Integer type;
     private Integer bizCategory; private String state; private String fundsMutationId; private String paymentResultJson;
+    private String leaseOwner; private LocalDateTime leaseExpiresAt;
     private LocalDateTime createdAt; private LocalDateTime updatedAt;
 }

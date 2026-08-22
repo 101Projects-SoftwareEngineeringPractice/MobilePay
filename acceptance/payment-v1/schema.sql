@@ -60,10 +60,12 @@ CREATE TABLE payment_request (
  idempotency_key VARCHAR(128) NOT NULL, request_fingerprint CHAR(64) NOT NULL,
  target_id BIGINT NOT NULL, target_name VARCHAR(100) NOT NULL, target_type INT NOT NULL,
  amount DECIMAL(18,2) NOT NULL, type INT NOT NULL, biz_category INT NOT NULL, state VARCHAR(32) NOT NULL,
- funds_mutation_id VARCHAR(36) NULL, payment_result_json TEXT NULL,
+  funds_mutation_id VARCHAR(36) NULL, payment_result_json TEXT NULL,
+  lease_owner VARCHAR(64) NULL, lease_expires_at DATETIME(6) NULL,
  created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(id),
  UNIQUE KEY uk_payment_request_identity(payer_id,operation_type,idempotency_key),
- UNIQUE KEY uk_payment_request_funds_mutation(funds_mutation_id)
+  UNIQUE KEY uk_payment_request_funds_mutation(funds_mutation_id),
+  KEY idx_payment_request_recovery(state,updated_at,lease_expires_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE receipt_transaction (

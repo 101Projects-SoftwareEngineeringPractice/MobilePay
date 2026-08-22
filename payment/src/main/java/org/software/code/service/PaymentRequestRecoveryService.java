@@ -31,13 +31,22 @@ public class PaymentRequestRecoveryService {
     }
 
     public V2PaymentService.Outcome recover(PaymentRequest request) {
+        return recover(request, null);
+    }
+
+    public V2PaymentService.Outcome recoverLeased(PaymentRequest request, String leaseOwner) {
+        request.setLeaseOwner(leaseOwner);
+        return recover(request, leaseOwner);
+    }
+
+    private V2PaymentService.Outcome recover(PaymentRequest request, String leaseOwner) {
         if (request == null || !("PROCESSING".equals(request.getState()) || "UNKNOWN".equals(request.getState()))) {
             return null;
         }
         try {
             FundsMutationVo mutation = assets.findFundsMutation(
                     request.getPayerId(), request.getOperationType(), request.getIdempotencyKey());
-            return complete(request, mutation, true);
+            return complete(request, mutation, true, leaseOwner);
         } catch (FeignException.NotFound notFound) {
             return null;
         } catch (FeignException exception) {
@@ -50,13 +59,17 @@ public class PaymentRequestRecoveryService {
     }
 
     public V2PaymentService.Outcome complete(PaymentRequest payment, FundsMutationVo mutation, boolean replayed) {
+        return complete(payment, mutation, replayed, null);
+    }
+
+    private V2PaymentService.Outcome complete(PaymentRequest payment, FundsMutationVo mutation, boolean replayed, String leaseOwner) {
         if ("INSUFFICIENT_FUNDS".equals(mutation.getOutcome())) {
             Result<PaymentConfirmVo> rejected = Result.instance(50004, "INSUFFICIENT_BALANCE", null);
             payment.setPaymentResultJson(writeResult(rejected));
             payment.setFundsMutationId(mutation.getFundsMutationId());
             payment.setState("REJECTED");
             payment.setUpdatedAt(LocalDateTime.now());
-            store.complete(payment, null);
+            complete(payment, null, leaseOwner);
             return new V2PaymentService.Outcome(rejected, replayed, HttpStatus.UNPROCESSABLE_ENTITY);
         }
         if (!"SUCCEEDED".equals(mutation.getOutcome())) {
@@ -80,8 +93,12 @@ public class PaymentRequestRecoveryService {
         payment.setFundsMutationId(mutation.getFundsMutationId());
         payment.setState("SUCCEEDED");
         payment.setUpdatedAt(LocalDateTime.now());
-        store.complete(payment, receipt);
+        complete(payment, receipt, leaseOwner);
         return new V2PaymentService.Outcome(result, replayed, HttpStatus.OK);
+    }
+
+    private void complete(PaymentRequest payment, ReceiptTransaction receipt, String leaseOwner) {
+        if (leaseOwner == null) store.complete(payment, receipt); else store.completeLeased(payment, receipt);
     }
 
     private String writeResult(Result<PaymentConfirmVo> result) {

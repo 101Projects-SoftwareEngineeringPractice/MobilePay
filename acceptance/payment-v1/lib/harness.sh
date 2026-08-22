@@ -202,6 +202,12 @@ start_fixture() {
     --appassets.ribbon.listOfServers="127.0.0.1:$PAYMENT_ASSETS_PORT" \
     --appUser.ribbon.listOfServers="127.0.0.1:$USER_PORT" --ribbon.eureka.enabled=false \
     --ribbon.ConnectTimeout=5000 --ribbon.ReadTimeout=5000 \
+    --payment.recovery.manual-enabled="${MOBILEPAY_ACCEPTANCE_RECOVERY_MANUAL_ENABLED:-false}" \
+    --payment.recovery.enabled="${MOBILEPAY_ACCEPTANCE_RECOVERY_ENABLED:-true}" \
+    --payment.recovery.stuck-after-ms="${MOBILEPAY_ACCEPTANCE_RECOVERY_STUCK_MS:-60000}" \
+    --payment.recovery.lease-ms="${MOBILEPAY_ACCEPTANCE_RECOVERY_LEASE_MS:-30000}" \
+    --payment.recovery.batch-size="${MOBILEPAY_ACCEPTANCE_RECOVERY_BATCH_SIZE:-50}" \
+    --payment.recovery.scan-interval-ms="${MOBILEPAY_ACCEPTANCE_RECOVERY_SCAN_INTERVAL_MS:-30000}" \
     >"$FIXTURE_ROOT/payment.log" 2>&1 &
   PAYMENT_PID=$!
   PAYMENT_PORT="$(wait_for_spring_port "$FIXTURE_ROOT/payment.log" "$PAYMENT_PID")"
