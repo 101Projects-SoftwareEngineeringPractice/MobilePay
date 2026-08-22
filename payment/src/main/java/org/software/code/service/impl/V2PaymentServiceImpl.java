@@ -1,6 +1,5 @@
 package org.software.code.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
@@ -13,14 +12,13 @@ import org.software.code.dto.FundsMutationRequest;
 import org.software.code.dto.PaymentConfirmDto;
 import org.software.code.entity.PaymentRequest;
 import org.software.code.entity.ReceiptTransaction;
-import org.software.code.mapper.PaymentRequestMapper;
-import org.software.code.mapper.ReceiptTransactionMapper;
+import org.software.code.service.PaymentRequestStore;
 import org.software.code.service.V2PaymentService;
 import org.software.code.vo.FundsMutationVo;
 import org.software.code.vo.PaymentConfirmVo;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,31 +29,27 @@ import java.util.UUID;
 @Service
 public class V2PaymentServiceImpl implements V2PaymentService {
     private static final String OPERATION = "SCAN_PAYMENT_DEBIT";
-    private final PaymentRequestMapper requests; private final ReceiptTransactionMapper receipts;
+    private final PaymentRequestStore store;
     private final AssetsClient assets; private final UserClient users; private final ObjectMapper json;
-    public V2PaymentServiceImpl(PaymentRequestMapper requests, ReceiptTransactionMapper receipts,
-            AssetsClient assets, UserClient users, ObjectMapper json) {
-        this.requests=requests; this.receipts=receipts; this.assets=assets; this.users=users; this.json=json;
+    @Value("${payment.idempotency.wait-ms:200}") private long waitMillis;
+    @Value("${payment.idempotency.retry-after-seconds:1}") private int retryAfterSeconds;
+    public V2PaymentServiceImpl(PaymentRequestStore store,AssetsClient assets,UserClient users,ObjectMapper json) {
+        this.store=store;this.assets=assets;this.users=users;this.json=json;
     }
 
-    @Override @Transactional
+    @Override
     public Outcome confirm(String authorization, String key, PaymentConfirmDto input) {
         Long payerId=JwtUtil.extractID(authorization.replace("Bearer ", ""));
         if (!Integer.valueOf(2).equals(input.getType())) {
             throw new PaymentContractException(HttpStatus.BAD_REQUEST,40003,"SCAN_PAYMENT_DEBIT_REQUIRED");
         }
         String requestFingerprint=fingerprint(payerId,input);
-        PaymentRequest existing=find(payerId,key);
+        PaymentRequest existing=store.find(payerId,OPERATION,key);
         if(existing!=null && !requestFingerprint.equals(existing.getRequestFingerprint())) {
             throw new PaymentContractException(HttpStatus.CONFLICT,40901,"IDEMPOTENCY_KEY_REUSED");
         }
-        if(existing!=null && ("SUCCEEDED".equals(existing.getState())||"REJECTED".equals(existing.getState()))) {
-            try { return new Outcome(json.readValue(existing.getPaymentResultJson(),
-                    new TypeReference<Result<PaymentConfirmVo>>(){}),true,
-                    "REJECTED".equals(existing.getState())?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.OK); }
-            catch(Exception e){ throw new IllegalStateException("Stored Payment Result is unreadable",e); }
-        }
-        if(existing!=null) throw new PaymentContractException(HttpStatus.CONFLICT,40902,"IDEMPOTENCY_IN_PROGRESS");
+        Outcome replay=replayTerminal(existing);
+        if(replay!=null) return replay;
         BigDecimal amount=new BigDecimal(input.getActualAmount());
         PaymentRequest payment=new PaymentRequest();
         payment.setId(UUID.randomUUID().toString()); payment.setPayerId(payerId); payment.setOperationType(OPERATION);
@@ -64,10 +58,11 @@ public class V2PaymentServiceImpl implements V2PaymentService {
         payment.setTargetType(input.getTargetType()); payment.setAmount(amount); payment.setType(input.getType());
         payment.setBizCategory(input.getBizCategory());
         payment.setState("PROCESSING"); payment.setCreatedAt(LocalDateTime.now()); payment.setUpdatedAt(payment.getCreatedAt());
-        requests.insert(payment);
+        if(existing!=null || !store.claim(payment)) return awaitExisting(payerId,key,requestFingerprint);
         String payerName;
         try { payerName=users.getUserNickname(payerId); }
         catch(FeignException exception) {
+            store.releaseBeforeMutation(payment);
             throw new PaymentContractException(HttpStatus.SERVICE_UNAVAILABLE,50301,"TECHNICAL_FAILURE_RETRYABLE");
         }
         FundsMutationVo mutation=assets.createFundsMutation(FundsMutationRequest.builder()
@@ -80,7 +75,7 @@ public class V2PaymentServiceImpl implements V2PaymentService {
             try { payment.setPaymentResultJson(json.writeValueAsString(rejected)); }
             catch(Exception e){throw new IllegalStateException("Could not store Payment Result",e);}
             payment.setFundsMutationId(mutation.getFundsMutationId());payment.setState("REJECTED");
-            payment.setUpdatedAt(LocalDateTime.now());requests.updateById(payment);
+            payment.setUpdatedAt(LocalDateTime.now());store.complete(payment,null);
             return new Outcome(rejected,false,HttpStatus.UNPROCESSABLE_ENTITY);
         }
         if(!"SUCCEEDED".equals(mutation.getOutcome())) throw new IllegalStateException("Funds Mutation failed");
@@ -91,17 +86,33 @@ public class V2PaymentServiceImpl implements V2PaymentService {
                 .targetName(input.getTargetName()).targetType(input.getTargetType())
                 .completeTime(completed.format(DateTimeFormatter.ISO_DATE_TIME)).build();
         Result<PaymentConfirmVo> result=Result.success("支付成功",body);
-        receipts.insert(ReceiptTransaction.builder().transactionId(mutation.getAssetLedgerEntryNumber()).payerId(payerId)
+        ReceiptTransaction receipt=ReceiptTransaction.builder().transactionId(mutation.getAssetLedgerEntryNumber()).payerId(payerId)
                 .receiverId(input.getTargetId()).receiverName(input.getTargetName()).amount(amount)
-                .timestamp(completed).createTime(LocalDateTime.now()).build());
+                .timestamp(completed).createTime(LocalDateTime.now()).build();
         try { payment.setPaymentResultJson(json.writeValueAsString(result)); }
         catch(Exception e){ throw new IllegalStateException("Could not store Payment Result",e); }
         payment.setFundsMutationId(mutation.getFundsMutationId()); payment.setState("SUCCEEDED");
-        payment.setUpdatedAt(LocalDateTime.now()); requests.updateById(payment);
+        payment.setUpdatedAt(LocalDateTime.now());store.complete(payment,receipt);
         return new Outcome(result,false,HttpStatus.OK);
     }
-    private PaymentRequest find(Long payerId,String key){ return requests.selectOne(new QueryWrapper<PaymentRequest>()
-            .eq("payer_id",payerId).eq("operation_type",OPERATION).eq("idempotency_key",key)); }
+    private Outcome awaitExisting(Long payerId,String key,String fingerprint){
+        long deadline=System.currentTimeMillis()+waitMillis;
+        do {
+            PaymentRequest existing=store.find(payerId,OPERATION,key);
+            if(existing!=null && !fingerprint.equals(existing.getRequestFingerprint()))
+                throw new PaymentContractException(HttpStatus.CONFLICT,40901,"IDEMPOTENCY_KEY_REUSED");
+            Outcome replay=replayTerminal(existing);
+            if(replay!=null) return replay;
+            try {Thread.sleep(20);} catch(InterruptedException exception){Thread.currentThread().interrupt();break;}
+        } while(System.currentTimeMillis()<deadline);
+        throw new PaymentContractException(HttpStatus.CONFLICT,40902,"IDEMPOTENCY_IN_PROGRESS",retryAfterSeconds);
+    }
+    private Outcome replayTerminal(PaymentRequest request){
+        if(request==null || !("SUCCEEDED".equals(request.getState())||"REJECTED".equals(request.getState()))) return null;
+        try { return new Outcome(json.readValue(request.getPaymentResultJson(),new TypeReference<Result<PaymentConfirmVo>>(){}),true,
+                "REJECTED".equals(request.getState())?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.OK); }
+        catch(Exception exception){throw new IllegalStateException("Stored Payment Result is unreadable",exception);}
+    }
     private String fingerprint(Long payerId,PaymentConfirmDto v){
         String canonical=payerId+"|"+v.getTargetId()+"|"+v.getTargetType()+"|"+v.getTargetName()+"|"
                 +new BigDecimal(v.getActualAmount()).stripTrailingZeros().toPlainString()+"|"+v.getType()+"|"+v.getBizCategory();

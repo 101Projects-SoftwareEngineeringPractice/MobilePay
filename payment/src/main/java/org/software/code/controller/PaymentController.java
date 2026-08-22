@@ -37,8 +37,9 @@ public class PaymentController {
 
     @ExceptionHandler(PaymentContractException.class)
     public ResponseEntity<Result<?>> handlePaymentContract(PaymentContractException exception) {
-        return ResponseEntity.status(exception.getStatus())
-                .body(Result.instance(exception.getCode(), exception.getMessage(), null));
+        ResponseEntity.BodyBuilder response=ResponseEntity.status(exception.getStatus());
+        if(exception.getRetryAfterSeconds()!=null) response.header("Retry-After",exception.getRetryAfterSeconds().toString());
+        return response.body(Result.instance(exception.getCode(), exception.getMessage(), null));
     }
 
     /**
