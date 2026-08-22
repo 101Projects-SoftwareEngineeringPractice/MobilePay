@@ -13,7 +13,7 @@ CREATE TABLE user_balance (
 ) ENGINE=InnoDB;
 
 CREATE TABLE transfer_record (
-  id BIGINT NOT NULL,
+  id BIGINT NOT NULL AUTO_INCREMENT,
   transfer_number VARCHAR(64) NOT NULL,
   user_id BIGINT NOT NULL,
   user_name VARCHAR(100) NOT NULL,
@@ -30,6 +30,25 @@ CREATE TABLE transfer_record (
   remark VARCHAR(255) NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uk_transfer_record_number (transfer_number)
+) ENGINE=InnoDB;
+
+CREATE TABLE funds_mutation (
+  id VARCHAR(36) NOT NULL,
+  payer_id BIGINT NOT NULL,
+  operation_type VARCHAR(64) NOT NULL,
+  idempotency_key VARCHAR(128) NOT NULL,
+  request_fingerprint CHAR(64) NOT NULL,
+  outcome VARCHAR(32) NOT NULL,
+  amount DECIMAL(18,2) NOT NULL,
+  resulting_balance DECIMAL(18,2) NULL,
+  asset_ledger_entry_id BIGINT NULL,
+  asset_ledger_entry_number VARCHAR(64) NULL,
+  completed_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_funds_mutation_identity (payer_id, operation_type, idempotency_key),
+  UNIQUE KEY uk_funds_mutation_ledger (asset_ledger_entry_id)
 ) ENGINE=InnoDB;
 
 INSERT INTO user_balance (user_id, balance) VALUES (900001, 100.00);
