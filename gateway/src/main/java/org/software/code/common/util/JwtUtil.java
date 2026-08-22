@@ -52,7 +52,7 @@ public class JwtUtil {
             // 兼容旧版本，从subject中获取
             return Long.parseLong(claims.getSubject());
         } catch (Exception e) {
-            logger.error("Failed to extract user ID from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract user ID from credential: {}", e.getMessage());
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }
     }
@@ -70,7 +70,7 @@ public class JwtUtil {
             Object roleObj = claims.get(CLAIM_ROLE);
             return roleObj != null ? roleObj.toString() : "user"; // 默认为user角色
         } catch (Exception e) {
-            logger.error("Failed to extract role from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract role from credential: {}", e.getMessage());
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }
     }
@@ -88,7 +88,7 @@ public class JwtUtil {
             Object tokenTypeObj = claims.get(CLAIM_TOKEN_TYPE);
             return tokenTypeObj != null ? tokenTypeObj.toString() : ACCESS_TOKEN; // 默认为access_token
         } catch (Exception e) {
-            logger.error("Failed to extract token type from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract token type from credential: {}", e.getMessage());
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }
     }
@@ -104,7 +104,7 @@ public class JwtUtil {
             Claims claims = extractClaims(token);
             return !claims.getExpiration().before(new Date());
         } catch (Exception e) {
-            logger.warn("Token validation failed: {}, error: {}", token, e.getMessage());
+            logger.warn("Token validation failed: {}", e.getMessage());
             return false;
         }
     }

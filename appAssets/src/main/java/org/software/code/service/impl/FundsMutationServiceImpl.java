@@ -15,16 +15,20 @@ import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.software.code.observability.IdempotencyObservability;
 
 @Service
 public class FundsMutationServiceImpl implements FundsMutationService {
     private final FundsMutationMapper mapper;
+    private final IdempotencyObservability observability;
 
-    public FundsMutationServiceImpl(FundsMutationMapper mapper) { this.mapper = mapper; }
+    public FundsMutationServiceImpl(FundsMutationMapper mapper,IdempotencyObservability observability) { this.mapper = mapper;this.observability=observability; }
 
     @Override
     @Transactional
     public FundsMutationVo debit(FundsMutationRequest request) {
+        long started=System.currentTimeMillis();
+        String correlation=observability.correlationDigest(request.getIdempotencyKey());
         String fingerprint = fingerprint(request);
         FundsMutation candidate = new FundsMutation();
         candidate.setId(UUID.randomUUID().toString());
@@ -37,14 +41,21 @@ public class FundsMutationServiceImpl implements FundsMutationService {
         boolean claimed = mapper.claim(candidate) == 1;
         FundsMutation mutation = mapper.lockByIdentity(request.getPayerId(), request.getOperationType(), request.getIdempotencyKey());
         if (!fingerprint.equals(mutation.getRequestFingerprint())) {
+            observability.fundsMutation("conflict","key_reused",correlation,System.currentTimeMillis()-started);
             throw new ResponseStatusException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED");
         }
-        if (!claimed) return toVo(mutation, true);
+        if (!claimed) {
+            FundsMutationVo result=toVo(mutation,true);
+            observability.fundsMutation("replay",outcome(result),correlation,System.currentTimeMillis()-started);
+            return result;
+        }
 
         if (mapper.deductIfSufficient(request.getPayerId(), request.getAmount()) == 0) {
             BigDecimal balance = mapper.findBalance(request.getPayerId());
             mapper.completeInsufficient(mutation.getId(), balance == null ? BigDecimal.ZERO : balance);
-            return load(request, false);
+            FundsMutationVo result=load(request,false);
+            observability.fundsMutation("first",outcome(result),correlation,System.currentTimeMillis()-started);
+            return result;
         }
 
         AssetLedgerEntry ledger = new AssetLedgerEntry();
@@ -61,13 +72,16 @@ public class FundsMutationServiceImpl implements FundsMutationService {
         ledger.setRemark(request.getDescription() == null ? "Scan payment debit" : request.getDescription());
         mapper.insertAssetLedgerEntry(ledger);
         mapper.completeSuccess(mutation.getId(), mapper.findBalance(request.getPayerId()), ledger);
-        return load(request, false);
+        FundsMutationVo result=load(request,false);
+        observability.fundsMutation("first",outcome(result),correlation,System.currentTimeMillis()-started);
+        return result;
     }
 
     @Override
     @Transactional(readOnly = true)
     public FundsMutationVo findByIdentity(Long payerId, String operationType, String idempotencyKey) {
         FundsMutation mutation = mapper.findByIdentity(payerId, operationType, idempotencyKey);
+        observability.lookup(mutation==null?"missing":"found",observability.correlationDigest(idempotencyKey));
         return mutation == null ? null : toVo(mutation, true);
     }
 
@@ -98,4 +112,5 @@ public class FundsMutationServiceImpl implements FundsMutationService {
     private String part(String value) { return value.length() + ":" + value; }
 
     private String nullable(String value) { return value == null ? "<null>" : value; }
+    private String outcome(FundsMutationVo result){return "SUCCEEDED".equals(result.getOutcome())?"succeeded":"rejected";}
 }

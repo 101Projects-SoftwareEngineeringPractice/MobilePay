@@ -3,6 +3,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/harness.sh"
 MOBILEPAY_ACCEPTANCE_DROP_FIRST_ASSETS_RESPONSE=true
+MOBILEPAY_ACCEPTANCE_OBSERVABILITY_SNAPSHOT_ENABLED=true
 start_fixture
 
 TOKEN="eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjkwMDAwMSwicm9sZSI6InVzZXIiLCJ0b2tlblR5cGUiOiJhY2Nlc3NfdG9rZW4iLCJzdWIiOiI5MDAwMDEiLCJpYXQiOjE3MjUxNDg4MDAsImV4cCI6NDEwMjQ0NDgwMH0.cLWFPFlWLnBck1XXtFvuL4Ha4B_BbmQj-7kR6HfWJ2s"
@@ -69,5 +70,9 @@ done
 [[ "$(mysql_query appAssets 'SELECT COUNT(*) FROM funds_mutation')" == 3 ]]
 [[ "$(mysql_query appAssets 'SELECT COUNT(*) FROM transfer_record')" == 3 ]]
 [[ "$(mysql_query mobilepay 'SELECT COUNT(*) FROM receipt_transaction')" == 3 ]]
+
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/internal/idempotency-observability" >"$FIXTURE_ROOT/recovery-observability.json"
+jq -e '.payments[] | select(.version=="v2" and .event=="first" and .outcome=="unknown" and .count>=1)' "$FIXTURE_ROOT/recovery-observability.json" >/dev/null
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/actuator/prometheus" | grep -F 'mobilepay_payment_processing_seconds_count' >/dev/null
 
 echo 'PASS: retries recover unknown and payment-persistence failures without another debit'

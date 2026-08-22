@@ -12,8 +12,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * RequestResponseLoggingFilter 是一个全局过滤器，实现了 GlobalFilter 和 Ordered 接口。
@@ -56,12 +58,12 @@ public class RequestResponseLoggingFilter implements GlobalFilter, Ordered {
     // 记录请求方法
     logMessage.append("  Method: ").append(request.getMethod()).append("\n");
     // 记录请求 URI
-    logMessage.append("  URI: ").append(request.getURI()).append("\n");
+    logMessage.append("  URI: ").append(sanitizeUri(request.getURI())).append("\n");
 
     HttpHeaders headers = request.getHeaders();
     logMessage.append("  Headers:\n");
     // 遍历并记录请求头信息
-    for (Map.Entry<String, String> entry : headers.toSingleValueMap().entrySet()) {
+    for (var entry : sanitizeHeaders(headers).entrySet()) {
       logMessage.append("    ").append(entry.getKey()).append(": ").append(entry.getValue()).append("\n");
     }
 
@@ -72,6 +74,20 @@ public class RequestResponseLoggingFilter implements GlobalFilter, Ordered {
 
     // 输出完整的请求信息日志
     logger.info(logMessage.toString());
+  }
+
+  public static Map<String,String> sanitizeHeaders(HttpHeaders headers) {
+    Map<String,String> sanitized=new LinkedHashMap<>();
+    for(Map.Entry<String,String> entry:headers.toSingleValueMap().entrySet()) {
+      String name=entry.getKey();
+      boolean sensitive=HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)||"Idempotency-Key".equalsIgnoreCase(name);
+      sanitized.put(name,sensitive?"[REDACTED]":entry.getValue());
+    }
+    return sanitized;
+  }
+
+  public static String sanitizeUri(URI uri) {
+    return uri.toString().replaceAll("(?i)(authorization|idempotency(?:-|_)?key)=([^&]*)", "$1=%5BREDACTED%5D");
   }
 
   /**

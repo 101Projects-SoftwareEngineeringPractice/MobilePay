@@ -26,6 +26,9 @@ public interface PaymentRequestMapper extends BaseMapper<PaymentRequest> {
     @Select("SELECT id FROM payment_request WHERE state IN ('PROCESSING','UNKNOWN') AND updated_at<=DATE_SUB(CURRENT_TIMESTAMP(6),INTERVAL #{stuckMicros} MICROSECOND) AND (lease_expires_at IS NULL OR lease_expires_at<=CURRENT_TIMESTAMP(6)) ORDER BY updated_at,id LIMIT #{limit}")
     List<String> findRecoverableIds(@Param("stuckMicros") long stuckMicros,@Param("limit") int limit);
 
+    @Select("SELECT COUNT(*) FROM payment_request WHERE state IN ('PROCESSING','UNKNOWN') AND updated_at<=DATE_SUB(CURRENT_TIMESTAMP(6),INTERVAL #{stuckMicros} MICROSECOND)")
+    int countStuck(@Param("stuckMicros") long stuckMicros);
+
     @Update("UPDATE payment_request SET lease_owner=#{owner},lease_expires_at=DATE_ADD(CURRENT_TIMESTAMP(6),INTERVAL #{leaseMicros} MICROSECOND) WHERE id=#{id} AND state IN ('PROCESSING','UNKNOWN') AND updated_at<=DATE_SUB(CURRENT_TIMESTAMP(6),INTERVAL #{stuckMicros} MICROSECOND) AND (lease_expires_at IS NULL OR lease_expires_at<=CURRENT_TIMESTAMP(6))")
     int acquireLease(@Param("id") String id,@Param("owner") String owner,@Param("stuckMicros") long stuckMicros,@Param("leaseMicros") long leaseMicros);
 

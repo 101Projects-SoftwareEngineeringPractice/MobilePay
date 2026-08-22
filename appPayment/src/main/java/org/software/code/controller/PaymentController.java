@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.software.code.observability.IdempotencyObservability;
 
 @Tag(name = "支付相关接口", description = "扫码支付、支付处理等操作")
 @Validated
@@ -47,6 +48,9 @@ public class PaymentController {
 
     @Autowired
     private V2PaymentService v2PaymentService;
+
+    @Autowired
+    private IdempotencyObservability idempotencyObservability;
 
     @ExceptionHandler(PaymentContractException.class)
     public ResponseEntity<Result<?>> handlePaymentContract(PaymentContractException exception) {
@@ -107,7 +111,13 @@ public class PaymentController {
             @Parameter(description = "Bearer 类型 Token 认证", required = true)
             @RequestHeader("Authorization") String authorization,
             @Validated @RequestBody PaymentConfirmDto paymentConfirmDto) {
-        return paymentService.confirmPayment(authorization, paymentConfirmDto);
+        long started = System.currentTimeMillis();
+        Result<PaymentConfirmVo> result = paymentService.confirmPayment(
+                authorization, paymentConfirmDto);
+        idempotencyObservability.payment("v1", "first",
+                result.getCode() == 200 ? "succeeded" : "rejected", "none",
+                System.currentTimeMillis() - started);
+        return result;
     }
 
     @PostMapping("/v2/confirm")
@@ -116,10 +126,13 @@ public class PaymentController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Validated @RequestBody PaymentConfirmDto paymentConfirmDto) {
         if (idempotencyKey == null) {
+            idempotencyObservability.payment("v2", "invalid", "invalid", "none", 0);
             throw new PaymentContractException(HttpStatus.BAD_REQUEST, 40001,
                     "IDEMPOTENCY_KEY_REQUIRED");
         }
         if (!idempotencyKey.matches("^[A-Za-z0-9._~-]{1,128}$")) {
+            idempotencyObservability.payment("v2", "invalid", "invalid",
+                    idempotencyObservability.correlationDigest(idempotencyKey), 0);
             throw new PaymentContractException(HttpStatus.BAD_REQUEST, 40002,
                     "IDEMPOTENCY_KEY_INVALID");
         }

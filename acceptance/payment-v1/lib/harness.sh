@@ -208,6 +208,7 @@ start_fixture() {
     --payment.recovery.lease-ms="${MOBILEPAY_ACCEPTANCE_RECOVERY_LEASE_MS:-30000}" \
     --payment.recovery.batch-size="${MOBILEPAY_ACCEPTANCE_RECOVERY_BATCH_SIZE:-50}" \
     --payment.recovery.scan-interval-ms="${MOBILEPAY_ACCEPTANCE_RECOVERY_SCAN_INTERVAL_MS:-30000}" \
+    --payment.observability.snapshot-enabled="${MOBILEPAY_ACCEPTANCE_OBSERVABILITY_SNAPSHOT_ENABLED:-false}" \
     >"$FIXTURE_ROOT/payment.log" 2>&1 &
   PAYMENT_PID=$!
   PAYMENT_PORT="$(wait_for_spring_port "$FIXTURE_ROOT/payment.log" "$PAYMENT_PID")"

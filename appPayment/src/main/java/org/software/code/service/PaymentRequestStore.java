@@ -31,6 +31,9 @@ public class PaymentRequestStore {
     @Transactional(readOnly=true,propagation=Propagation.REQUIRES_NEW)
     public List<String> findRecoverableIds(long stuckMillis,int limit){return requests.findRecoverableIds(Math.multiplyExact(stuckMillis,1000L),limit);}
 
+    @Transactional(readOnly=true,propagation=Propagation.REQUIRES_NEW)
+    public int countStuck(long stuckMillis){return requests.countStuck(Math.multiplyExact(stuckMillis,1000L));}
+
     @Transactional(propagation=Propagation.REQUIRES_NEW)
     public boolean acquireLease(String id,String owner,long stuckMillis,long leaseMillis){return requests.acquireLease(id,owner,Math.multiplyExact(stuckMillis,1000L),Math.multiplyExact(leaseMillis,1000L))==1;}
 

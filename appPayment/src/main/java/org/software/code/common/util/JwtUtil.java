@@ -76,7 +76,7 @@ public class JwtUtil {
             // 兼容旧版本，从subject中获取
             return Long.parseLong(claims.getSubject());
         } catch (Exception e) {
-            logger.error("Failed to extract user ID from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract user ID from credential: {}", e.getMessage());
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }
     }
@@ -92,7 +92,7 @@ public class JwtUtil {
         try {
             return extractClaims(token);
         } catch (Exception e) {
-            logger.error("Failed to extract claims from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract claims from credential: {}", e.getMessage());
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }
     }
