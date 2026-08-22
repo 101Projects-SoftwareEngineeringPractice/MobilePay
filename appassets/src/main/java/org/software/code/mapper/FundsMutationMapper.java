@@ -13,6 +13,9 @@ public interface FundsMutationMapper {
     @Select("SELECT id, payer_id, operation_type, idempotency_key, request_fingerprint, outcome, amount, resulting_balance, asset_ledger_entry_id, asset_ledger_entry_number, completed_at, created_at, updated_at FROM funds_mutation WHERE payer_id = #{payerId} AND operation_type = #{operationType} AND idempotency_key = #{idempotencyKey} FOR UPDATE")
     FundsMutation lockByIdentity(@Param("payerId") Long payerId, @Param("operationType") String operationType, @Param("idempotencyKey") String idempotencyKey);
 
+    @Select("SELECT id, payer_id, operation_type, idempotency_key, request_fingerprint, outcome, amount, resulting_balance, asset_ledger_entry_id, asset_ledger_entry_number, completed_at, created_at, updated_at FROM funds_mutation WHERE payer_id = #{payerId} AND operation_type = #{operationType} AND idempotency_key = #{idempotencyKey}")
+    FundsMutation findByIdentity(@Param("payerId") Long payerId, @Param("operationType") String operationType, @Param("idempotencyKey") String idempotencyKey);
+
     @Update("UPDATE user_balance SET balance = balance - #{amount}, update_time = CURRENT_TIMESTAMP WHERE user_id = #{payerId} AND balance >= #{amount}")
     int deductIfSufficient(@Param("payerId") Long payerId, @Param("amount") BigDecimal amount);
 

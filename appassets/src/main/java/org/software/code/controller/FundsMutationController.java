@@ -18,6 +18,15 @@ public class FundsMutationController {
     @PostMapping
     public FundsMutationVo debit(@Valid @RequestBody FundsMutationRequest request) { return service.debit(request); }
 
+    @GetMapping
+    public ResponseEntity<FundsMutationVo> findByIdentity(
+            @RequestParam Long payerId,
+            @RequestParam String operationType,
+            @RequestParam String idempotencyKey) {
+        FundsMutationVo result = service.findByIdentity(payerId, operationType, idempotencyKey);
+        return result == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(result);
+    }
+
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> conflict(org.springframework.web.server.ResponseStatusException exception) {
         return ResponseEntity.status(exception.getStatus())

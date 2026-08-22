@@ -11,8 +11,8 @@ import org.software.code.common.util.JwtUtil;
 import org.software.code.dto.FundsMutationRequest;
 import org.software.code.dto.PaymentConfirmDto;
 import org.software.code.entity.PaymentRequest;
-import org.software.code.entity.ReceiptTransaction;
 import org.software.code.service.PaymentRequestStore;
+import org.software.code.service.PaymentRequestRecoveryService;
 import org.software.code.service.V2PaymentService;
 import org.software.code.vo.FundsMutationVo;
 import org.software.code.vo.PaymentConfirmVo;
@@ -23,18 +23,18 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 @Service
 public class V2PaymentServiceImpl implements V2PaymentService {
     private static final String OPERATION = "SCAN_PAYMENT_DEBIT";
     private final PaymentRequestStore store;
+    private final PaymentRequestRecoveryService recovery;
     private final AssetsClient assets; private final UserClient users; private final ObjectMapper json;
     @Value("${payment.idempotency.wait-ms:200}") private long waitMillis;
     @Value("${payment.idempotency.retry-after-seconds:1}") private int retryAfterSeconds;
-    public V2PaymentServiceImpl(PaymentRequestStore store,AssetsClient assets,UserClient users,ObjectMapper json) {
-        this.store=store;this.assets=assets;this.users=users;this.json=json;
+    public V2PaymentServiceImpl(PaymentRequestStore store,PaymentRequestRecoveryService recovery,AssetsClient assets,UserClient users,ObjectMapper json) {
+        this.store=store;this.recovery=recovery;this.assets=assets;this.users=users;this.json=json;
     }
 
     @Override
@@ -65,35 +65,26 @@ public class V2PaymentServiceImpl implements V2PaymentService {
             store.releaseBeforeMutation(payment);
             throw new PaymentContractException(HttpStatus.SERVICE_UNAVAILABLE,50301,"TECHNICAL_FAILURE_RETRYABLE");
         }
-        FundsMutationVo mutation=assets.createFundsMutation(FundsMutationRequest.builder()
-                .payerId(payerId).operationType(OPERATION).idempotencyKey(key).amount(amount)
-                .targetId(input.getTargetId()).targetType(input.getTargetType()).targetName(input.getTargetName())
-                .bizCategory(input.getBizCategory()).payerName(payerName==null?"用户"+payerId:payerName)
-                .description("扫码支付").build());
-        if("INSUFFICIENT_FUNDS".equals(mutation.getOutcome())) {
-            Result<PaymentConfirmVo> rejected=Result.instance(50004,"INSUFFICIENT_BALANCE",null);
-            try { payment.setPaymentResultJson(json.writeValueAsString(rejected)); }
-            catch(Exception e){throw new IllegalStateException("Could not store Payment Result",e);}
-            payment.setFundsMutationId(mutation.getFundsMutationId());payment.setState("REJECTED");
-            payment.setUpdatedAt(LocalDateTime.now());store.complete(payment,null);
-            return new Outcome(rejected,false,HttpStatus.UNPROCESSABLE_ENTITY);
+        FundsMutationVo mutation;
+        try {
+            mutation=assets.createFundsMutation(FundsMutationRequest.builder()
+                    .payerId(payerId).operationType(OPERATION).idempotencyKey(key).amount(amount)
+                    .targetId(input.getTargetId()).targetType(input.getTargetType()).targetName(input.getTargetName())
+                    .bizCategory(input.getBizCategory()).payerName(payerName==null?"用户"+payerId:payerName)
+                    .description("扫码支付").build());
+        } catch (FeignException exception) {
+            if (exception.status() == 409) {
+                store.releaseBeforeMutation(payment);
+                throw new PaymentContractException(HttpStatus.CONFLICT,40901,"IDEMPOTENCY_KEY_REUSED");
+            }
+            if (exception.status() >= 400 && exception.status() < 500) {
+                store.releaseBeforeMutation(payment);
+                throw new PaymentContractException(HttpStatus.BAD_GATEWAY,50201,"FUNDS_MUTATION_REJECTED");
+            }
+            store.markUnknown(payment.getId());
+            throw new PaymentContractException(HttpStatus.SERVICE_UNAVAILABLE,50302,"FUNDS_MUTATION_OUTCOME_UNKNOWN",retryAfterSeconds);
         }
-        if(!"SUCCEEDED".equals(mutation.getOutcome())) throw new IllegalStateException("Funds Mutation failed");
-        LocalDateTime completed=mutation.getCompletedAt();
-        PaymentConfirmVo body=PaymentConfirmVo.builder().transactionId(mutation.getAssetLedgerEntryNumber())
-                .balanceAfter(mutation.getResultingBalance().toPlainString()).amount(amount.toPlainString())
-                .type(input.getType()).bizCategory(input.getBizCategory()).targetId(input.getTargetId())
-                .targetName(input.getTargetName()).targetType(input.getTargetType())
-                .completeTime(completed.format(DateTimeFormatter.ISO_DATE_TIME)).build();
-        Result<PaymentConfirmVo> result=Result.success("支付成功",body);
-        ReceiptTransaction receipt=ReceiptTransaction.builder().transactionId(mutation.getAssetLedgerEntryNumber()).payerId(payerId)
-                .receiverId(input.getTargetId()).receiverName(input.getTargetName()).amount(amount)
-                .timestamp(completed).createTime(LocalDateTime.now()).build();
-        try { payment.setPaymentResultJson(json.writeValueAsString(result)); }
-        catch(Exception e){ throw new IllegalStateException("Could not store Payment Result",e); }
-        payment.setFundsMutationId(mutation.getFundsMutationId()); payment.setState("SUCCEEDED");
-        payment.setUpdatedAt(LocalDateTime.now());store.complete(payment,receipt);
-        return new Outcome(result,false,HttpStatus.OK);
+        return recovery.complete(payment,mutation,false);
     }
     private Outcome awaitExisting(Long payerId,String key,String fingerprint){
         long deadline=System.currentTimeMillis()+waitMillis;
@@ -103,6 +94,8 @@ public class V2PaymentServiceImpl implements V2PaymentService {
                 throw new PaymentContractException(HttpStatus.CONFLICT,40901,"IDEMPOTENCY_KEY_REUSED");
             Outcome replay=replayTerminal(existing);
             if(replay!=null) return replay;
+            Outcome recovered=recovery.recover(existing);
+            if(recovered!=null) return recovered;
             try {Thread.sleep(20);} catch(InterruptedException exception){Thread.currentThread().interrupt();break;}
         } while(System.currentTimeMillis()<deadline);
         throw new PaymentContractException(HttpStatus.CONFLICT,40902,"IDEMPOTENCY_IN_PROGRESS",retryAfterSeconds);

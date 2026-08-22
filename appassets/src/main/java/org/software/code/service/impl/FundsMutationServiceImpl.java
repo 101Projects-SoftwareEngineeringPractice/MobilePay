@@ -64,6 +64,13 @@ public class FundsMutationServiceImpl implements FundsMutationService {
         return load(request, false);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public FundsMutationVo findByIdentity(Long payerId, String operationType, String idempotencyKey) {
+        FundsMutation mutation = mapper.findByIdentity(payerId, operationType, idempotencyKey);
+        return mutation == null ? null : toVo(mutation, true);
+    }
+
     private FundsMutationVo load(FundsMutationRequest request, boolean replayed) {
         return toVo(mapper.lockByIdentity(request.getPayerId(), request.getOperationType(), request.getIdempotencyKey()), replayed);
     }

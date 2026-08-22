@@ -16,6 +16,11 @@ public interface AssetsClient {
     @PostMapping("/funds-mutations")
     FundsMutationVo createFundsMutation(@RequestBody FundsMutationRequest request);
 
+    @GetMapping("/funds-mutations")
+    FundsMutationVo findFundsMutation(@RequestParam("payerId") Long payerId,
+                                      @RequestParam("operationType") String operationType,
+                                      @RequestParam("idempotencyKey") String idempotencyKey);
+
     /**
      * 获取用户余额
      */
