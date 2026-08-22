@@ -1,0 +1,51 @@
+CREATE DATABASE IF NOT EXISTS mobilepay CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS appAssets CHARACTER SET utf8mb4;
+
+USE appAssets;
+
+CREATE TABLE user_balance (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT NOT NULL,
+  balance DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+  update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_balance_user_id (user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE transfer_record (
+  id BIGINT NOT NULL,
+  transfer_number VARCHAR(64) NOT NULL,
+  user_id BIGINT NOT NULL,
+  user_name VARCHAR(100) NOT NULL,
+  type TINYINT NOT NULL,
+  bank_card_id BIGINT NULL,
+  target_id BIGINT NULL,
+  target_type TINYINT NULL,
+  target_name VARCHAR(100) NULL,
+  biz_category TINYINT DEFAULT 4,
+  amount DECIMAL(10,2) NULL,
+  discount_amount DECIMAL(10,2) DEFAULT 0.00,
+  actual_amount DECIMAL(10,2) NULL,
+  complete_time DATETIME NULL,
+  remark VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_transfer_record_number (transfer_number)
+) ENGINE=InnoDB;
+
+INSERT INTO user_balance (user_id, balance) VALUES (900001, 100.00);
+
+USE mobilepay;
+
+CREATE TABLE receipt_transaction (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  transaction_id VARCHAR(255) NOT NULL,
+  payer_id BIGINT NOT NULL,
+  receiver_id BIGINT NOT NULL,
+  receiver_name VARCHAR(50) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  receipt_code_id VARCHAR(20) NULL,
+  `timestamp` DATETIME NOT NULL,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_receipt_transaction_id (transaction_id)
+) ENGINE=InnoDB;
