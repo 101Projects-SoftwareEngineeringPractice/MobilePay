@@ -5,4 +5,5 @@ import org.software.code.vo.FundsMutationVo;
 
 public interface FundsMutationService {
     FundsMutationVo debit(FundsMutationRequest request);
+    FundsMutationVo findByIdentity(Long payerId, String operationType, String idempotencyKey);
 }

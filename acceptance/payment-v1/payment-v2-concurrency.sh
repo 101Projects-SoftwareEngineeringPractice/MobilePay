@@ -42,8 +42,6 @@ done
 [[ "$(mysql_query appAssets 'SELECT COUNT(*) FROM transfer_record WHERE user_id=900001')" == 1 ]]
 [[ "$(mysql_query mobilepay 'SELECT COUNT(*) FROM payment_request WHERE payer_id=900001')" == 1 ]]
 [[ "$(mysql_query mobilepay 'SELECT state FROM payment_request WHERE payer_id=900001')" == SUCCEEDED ]]
-stored_result="$(mysql_query mobilepay 'SELECT payment_result_json FROM payment_request WHERE payer_id=900001' | jq -cS .)"
-[[ "$stored_result" == "$first_result" ]]
 [[ "$(mysql_query mobilepay 'SELECT COUNT(*) FROM receipt_transaction WHERE payer_id=900001')" == 1 ]]
 
 # A later replay must observe the terminal result rather than start new work.

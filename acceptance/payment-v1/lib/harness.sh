@@ -69,7 +69,7 @@ run_synchronized() {
 
 cleanup_fixture() {
   local pid
-  for pid in "${PAYMENT_PID:-}" "${ASSETS_PID:-}" "${USER_PID:-}"; do
+  for pid in "${PAYMENT_PID:-}" "${ASSETS_PROXY_PID:-}" "${ASSETS_PID:-}" "${USER_PID:-}"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -98,7 +98,7 @@ report_failure() {
 mysql_query() {
   local database="$1"
   local query="$2"
-  docker exec "$MYSQL_CONTAINER" mysql --batch --skip-column-names \
+  docker exec "$MYSQL_CONTAINER" mysql --batch --raw --skip-column-names \
     -uroot "-p$MYSQL_PASSWORD" "$database" -e "$query"
 }
 
@@ -177,6 +177,18 @@ start_fixture() {
 
   wait_for_http "http://127.0.0.1:$ASSETS_PORT/assets/balance/$PAYER_ID" "$FIXTURE_ROOT/appassets.log"
 
+  PAYMENT_ASSETS_PORT="$ASSETS_PORT"
+  if [[ "${MOBILEPAY_ACCEPTANCE_DROP_FIRST_ASSETS_RESPONSE:-false}" == "true" ]]; then
+    python3 "$SCRIPT_DIR/lib/drop_first_response_proxy.py" --upstream-port "$ASSETS_PORT" \
+      --port-file "$FIXTURE_ROOT/assets-proxy.port" >"$FIXTURE_ROOT/assets-proxy.log" 2>&1 &
+    ASSETS_PROXY_PID=$!
+    until [[ -s "$FIXTURE_ROOT/assets-proxy.port" ]]; do
+      kill -0 "$ASSETS_PROXY_PID" 2>/dev/null
+      sleep 0.01
+    done
+    PAYMENT_ASSETS_PORT="$(cat "$FIXTURE_ROOT/assets-proxy.port")"
+  fi
+
   if [[ "${MOBILEPAY_ACCEPTANCE_ASSETS_ONLY:-false}" == "true" ]]; then
     return
   fi
@@ -187,7 +199,7 @@ start_fixture() {
     --spring.datasource.username=root --spring.datasource.password="$MYSQL_PASSWORD" \
     --spring.redis.host=127.0.0.1 --spring.redis.port="$REDIS_PORT" --spring.redis.password="$REDIS_PASSWORD" \
     --spring.cloud.nacos.discovery.enabled=false --spring.cloud.discovery.enabled=false \
-    --appassets.ribbon.listOfServers="127.0.0.1:$ASSETS_PORT" \
+    --appassets.ribbon.listOfServers="127.0.0.1:$PAYMENT_ASSETS_PORT" \
     --appUser.ribbon.listOfServers="127.0.0.1:$USER_PORT" --ribbon.eureka.enabled=false \
     --ribbon.ConnectTimeout=5000 --ribbon.ReadTimeout=5000 \
     >"$FIXTURE_ROOT/payment.log" 2>&1 &
