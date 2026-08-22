@@ -7,6 +7,7 @@ MOBILEPAY_ACCEPTANCE_RECOVERY_ENABLED=false
 MOBILEPAY_ACCEPTANCE_RECOVERY_STUCK_MS=5000
 MOBILEPAY_ACCEPTANCE_RECOVERY_LEASE_MS=5000
 MOBILEPAY_ACCEPTANCE_RECOVERY_BATCH_SIZE=10
+MOBILEPAY_ACCEPTANCE_OBSERVABILITY_SNAPSHOT_ENABLED=true
 start_fixture
 
 create_mutation() {
@@ -91,5 +92,9 @@ jq -e '.acquired==1 and .recovered==1 and .failed==0' "$FIXTURE_ROOT/retried.jso
 [[ "$(mysql_query appAssets 'SELECT balance FROM user_balance WHERE user_id=900001')" == 40.00 ]]
 [[ "$(mysql_query appAssets 'SELECT COUNT(*) FROM transfer_record WHERE user_id=900001')" == 6 ]]
 [[ "$(mysql_query mobilepay 'SELECT COUNT(*) FROM receipt_transaction WHERE payer_id=900001')" == 4 ]]
+
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/internal/idempotency-observability" >"$FIXTURE_ROOT/recovery-metrics.json"
+jq -e '.recovery.claimed==5 and .recovery.succeeded==4 and .recovery.failed==1 and .recovery.runs==9 and .recovery.stuck==1' "$FIXTURE_ROOT/recovery-metrics.json" >/dev/null
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/actuator/prometheus" | grep -F 'mobilepay_payment_recovery_processing_seconds_count' >/dev/null
 
 echo 'PASS: stale scanning, lease expiry, takeover, and failed recovery remain forward-recoverable'

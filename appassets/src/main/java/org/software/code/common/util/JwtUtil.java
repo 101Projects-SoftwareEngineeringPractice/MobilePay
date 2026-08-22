@@ -69,7 +69,7 @@ public class JwtUtil {
             return Long.parseLong(claims.getSubject());
         } catch (Exception e) {
             // 如果解析过程中出现异常，记录错误日志，包括 Token 信息和异常消息
-            logger.error("Failed to extract ID from token: {}, error: {}", token, e.getMessage());
+            logger.error("Failed to extract ID from credential: {}", e.getMessage());
             // 抛出一个自定义的业务异常，提示 Token 过期或无效
             throw new BusinessException(ExceptionEnum.TOKEN_EXPIRED);
         }

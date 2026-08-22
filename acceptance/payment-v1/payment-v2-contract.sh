@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/harness.sh"
+MOBILEPAY_ACCEPTANCE_OBSERVABILITY_SNAPSHOT_ENABLED=true
 start_fixture
 
 jwt() {
@@ -75,4 +76,13 @@ python3 "$SCRIPT_DIR/mock_user_service.py" --port "$USER_PORT" --port-file "$FIX
 USER_PID=$!
 wait_for_http "http://127.0.0.1:$USER_PORT/user/900001/nickname" "$FIXTURE_ROOT/user.log"
 [[ "$(call technical-retry "$TOKEN1" retryable-key "$BASE")" == 200 ]]
+
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/internal/idempotency-observability" >"$FIXTURE_ROOT/contract-metrics.json"
+jq -e '.payments[] | select(.version=="v2" and .event=="in_progress" and .outcome=="processing" and .count==1)' "$FIXTURE_ROOT/contract-metrics.json" >/dev/null
+jq -e '.payments[] | select(.version=="v2" and .event=="first" and .outcome=="rejected" and .count==1)' "$FIXTURE_ROOT/contract-metrics.json" >/dev/null
+jq -e '.payments[] | select(.version=="v2" and .event=="replay" and .outcome=="rejected" and .count==1)' "$FIXTURE_ROOT/contract-metrics.json" >/dev/null
+jq -e '.payments[] | select(.version=="v2" and .event=="first" and .outcome=="technical_failure" and .count==1)' "$FIXTURE_ROOT/contract-metrics.json" >/dev/null
+curl -sS "http://127.0.0.1:$PAYMENT_PORT/actuator/prometheus" | grep -F 'mobilepay_payment_processing_seconds_count' >/dev/null
+! grep -F 'bad key' "$FIXTURE_ROOT/payment.log"
+! grep -F "$TOKEN1" "$FIXTURE_ROOT/payment.log" "$FIXTURE_ROOT/appassets.log"
 echo 'PASS: v2 contract rejects invalid/conflicting identities and replays terminal failures'

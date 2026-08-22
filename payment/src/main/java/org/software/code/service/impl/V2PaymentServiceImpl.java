@@ -16,6 +16,7 @@ import org.software.code.service.PaymentRequestRecoveryService;
 import org.software.code.service.V2PaymentService;
 import org.software.code.vo.FundsMutationVo;
 import org.software.code.vo.PaymentConfirmVo;
+import org.software.code.observability.IdempotencyObservability;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,14 +32,28 @@ public class V2PaymentServiceImpl implements V2PaymentService {
     private final PaymentRequestStore store;
     private final PaymentRequestRecoveryService recovery;
     private final AssetsClient assets; private final UserClient users; private final ObjectMapper json;
+    private final IdempotencyObservability observability;
     @Value("${payment.idempotency.wait-ms:200}") private long waitMillis;
     @Value("${payment.idempotency.retry-after-seconds:1}") private int retryAfterSeconds;
-    public V2PaymentServiceImpl(PaymentRequestStore store,PaymentRequestRecoveryService recovery,AssetsClient assets,UserClient users,ObjectMapper json) {
-        this.store=store;this.recovery=recovery;this.assets=assets;this.users=users;this.json=json;
+    public V2PaymentServiceImpl(PaymentRequestStore store,PaymentRequestRecoveryService recovery,AssetsClient assets,UserClient users,ObjectMapper json,IdempotencyObservability observability) {
+        this.store=store;this.recovery=recovery;this.assets=assets;this.users=users;this.json=json;this.observability=observability;
     }
 
     @Override
     public Outcome confirm(String authorization, String key, PaymentConfirmDto input) {
+        long started=System.currentTimeMillis();
+        String correlation=observability.correlationDigest(key);
+        try {
+            Outcome outcome=confirmObserved(authorization,key,input);
+            observability.payment("v2",outcome.isReplayed()?"replay":"first",outcomeLabel(outcome),correlation,System.currentTimeMillis()-started);
+            return outcome;
+        } catch(PaymentContractException exception) {
+            observability.payment("v2",eventLabel(exception),failureLabel(exception),correlation,System.currentTimeMillis()-started);
+            throw exception;
+        }
+    }
+
+    private Outcome confirmObserved(String authorization, String key, PaymentConfirmDto input) {
         Long payerId=JwtUtil.extractID(authorization.replace("Bearer ", ""));
         if (!Integer.valueOf(2).equals(input.getType())) {
             throw new PaymentContractException(HttpStatus.BAD_REQUEST,40003,"SCAN_PAYMENT_DEBIT_REQUIRED");
@@ -86,6 +101,9 @@ public class V2PaymentServiceImpl implements V2PaymentService {
         }
         return recovery.complete(payment,mutation,false);
     }
+    private String outcomeLabel(Outcome outcome){return outcome.getStatus().is2xxSuccessful()?"succeeded":"rejected";}
+    private String eventLabel(PaymentContractException exception){if(exception.getCode()==40901)return "conflict";if(exception.getCode()==40902)return "in_progress";return "first";}
+    private String failureLabel(PaymentContractException exception){if(exception.getCode()==40901)return "key_reused";if(exception.getCode()==40902)return "processing";if(exception.getCode()==50302)return "unknown";return "technical_failure";}
     private Outcome awaitExisting(Long payerId,String key,String fingerprint){
         long deadline=System.currentTimeMillis()+waitMillis;
         do {
