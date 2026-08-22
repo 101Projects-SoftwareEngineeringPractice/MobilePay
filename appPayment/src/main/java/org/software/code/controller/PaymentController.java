@@ -13,6 +13,7 @@ import org.software.code.dto.DiscountStrategyCreateDto;
 import org.software.code.service.PaymentService;
 import org.software.code.service.DiscountService;
 import org.software.code.service.V2PaymentService;
+import org.software.code.common.except.PaymentContractException;
 import org.software.code.vo.PaymentConfirmVo;
 import org.software.code.vo.QRCodeParseResultVo;
 import org.software.code.vo.OrderContext;
@@ -24,6 +25,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import org.slf4j.Logger;
@@ -45,6 +47,12 @@ public class PaymentController {
 
     @Autowired
     private V2PaymentService v2PaymentService;
+
+    @ExceptionHandler(PaymentContractException.class)
+    public ResponseEntity<Result<?>> handlePaymentContract(PaymentContractException exception) {
+        return ResponseEntity.status(exception.getStatus())
+                .body(Result.instance(exception.getCode(), exception.getMessage(), null));
+    }
 
     /**
      * 识别二维码并返回支付信息
@@ -102,11 +110,19 @@ public class PaymentController {
     @PostMapping("/v2/confirm")
     public ResponseEntity<Result<PaymentConfirmVo>> confirmPaymentV2(
             @RequestHeader("Authorization") String authorization,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Validated @RequestBody PaymentConfirmDto paymentConfirmDto) {
+        if (idempotencyKey == null) {
+            throw new PaymentContractException(HttpStatus.BAD_REQUEST, 40001,
+                    "IDEMPOTENCY_KEY_REQUIRED");
+        }
+        if (!idempotencyKey.matches("^[A-Za-z0-9._~-]{1,128}$")) {
+            throw new PaymentContractException(HttpStatus.BAD_REQUEST, 40002,
+                    "IDEMPOTENCY_KEY_INVALID");
+        }
         V2PaymentService.Outcome outcome = v2PaymentService.confirm(
                 authorization, idempotencyKey, paymentConfirmDto);
-        return ResponseEntity.ok()
+        return ResponseEntity.status(outcome.getStatus())
                 .header("Idempotent-Replayed", Boolean.toString(outcome.isReplayed()))
                 .body(outcome.getResult());
     }
