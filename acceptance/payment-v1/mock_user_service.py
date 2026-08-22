@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/user/900001/nickname":
+        if self.path in ("/user/900001/nickname", "/user/900002/nickname"):
             body = b"Acceptance Payer"
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")

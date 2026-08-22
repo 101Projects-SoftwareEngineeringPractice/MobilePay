@@ -51,7 +51,7 @@ CREATE TABLE funds_mutation (
   UNIQUE KEY uk_funds_mutation_ledger (asset_ledger_entry_id)
 ) ENGINE=InnoDB;
 
-INSERT INTO user_balance (user_id, balance) VALUES (900001, 100.00);
+INSERT INTO user_balance (user_id, balance) VALUES (900001, 100.00), (900002, 100.00);
 
 USE mobilepay;
 
