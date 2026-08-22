@@ -4047,4 +4047,33 @@ INSERT INTO `turnstile_device` VALUES (3057, 'TSL13305701', 3057, 'BOTH', '石�
 INSERT INTO `turnstile_device` VALUES (3062, 'TSL8529637441', 1, 'BOTH', '测试345', 'ONLINE', NULL, '1.0.0', 'SUBWAY', '2025-08-08 07:38:04', '2025-09-12 05:54:22');
 INSERT INTO `turnstile_device` VALUES (3064, 'TCL009008007006', 3058, 'BOTH', '测试设备名称003', 'ONLINE', NULL, '1.0.0', 'SUBWAY', '2025-08-21 16:05:16', '2025-09-14 14:37:12');
 
+-- ----------------------------
+-- Table structure for payment_request
+-- ----------------------------
+DROP TABLE IF EXISTS `payment_request`;
+CREATE TABLE `payment_request` (
+  `id` varchar(36) NOT NULL,
+  `payer_id` bigint NOT NULL,
+  `operation_type` varchar(64) NOT NULL,
+  `idempotency_key` varchar(128) NOT NULL,
+  `request_fingerprint` char(64) NOT NULL,
+  `target_id` bigint NOT NULL,
+  `target_name` varchar(100) NOT NULL,
+  `target_type` int NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `type` int NOT NULL,
+  `biz_category` int NOT NULL,
+  `state` varchar(32) NOT NULL,
+  `funds_mutation_id` varchar(36) DEFAULT NULL,
+  `payment_result_json` text,
+  `lease_owner` varchar(64) DEFAULT NULL,
+  `lease_expires_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_payment_request_identity` (`payer_id`,`operation_type`,`idempotency_key`),
+  UNIQUE KEY `uk_payment_request_funds_mutation` (`funds_mutation_id`),
+  KEY `idx_payment_request_recovery` (`state`,`updated_at`,`lease_expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
