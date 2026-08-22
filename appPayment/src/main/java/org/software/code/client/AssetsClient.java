@@ -3,6 +3,8 @@ package org.software.code.client;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
+import org.software.code.dto.FundsMutationRequest;
+import org.software.code.vo.FundsMutationVo;
 
 /**
  * 资产服务Feign客户端
@@ -10,6 +12,9 @@ import java.math.BigDecimal;
  */
 @FeignClient(name = "appAssets", path = "/assets")
 public interface AssetsClient {
+
+    @PostMapping("/funds-mutations")
+    FundsMutationVo createFundsMutation(@RequestBody FundsMutationRequest request);
 
     /**
      * 获取用户余额

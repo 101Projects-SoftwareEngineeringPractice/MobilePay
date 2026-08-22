@@ -12,6 +12,7 @@ import org.software.code.dto.QRCodeParseDto;
 import org.software.code.dto.DiscountStrategyCreateDto;
 import org.software.code.service.PaymentService;
 import org.software.code.service.DiscountService;
+import org.software.code.service.V2PaymentService;
 import org.software.code.vo.PaymentConfirmVo;
 import org.software.code.vo.QRCodeParseResultVo;
 import org.software.code.vo.OrderContext;
@@ -22,6 +23,7 @@ import org.software.code.common.util.JwtUtil;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import org.slf4j.Logger;
@@ -40,6 +42,9 @@ public class PaymentController {
     
     @Autowired
     private DiscountService discountService;
+
+    @Autowired
+    private V2PaymentService v2PaymentService;
 
     /**
      * 识别二维码并返回支付信息
@@ -92,6 +97,18 @@ public class PaymentController {
             @RequestHeader("Authorization") String authorization,
             @Validated @RequestBody PaymentConfirmDto paymentConfirmDto) {
         return paymentService.confirmPayment(authorization, paymentConfirmDto);
+    }
+
+    @PostMapping("/v2/confirm")
+    public ResponseEntity<Result<PaymentConfirmVo>> confirmPaymentV2(
+            @RequestHeader("Authorization") String authorization,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Validated @RequestBody PaymentConfirmDto paymentConfirmDto) {
+        V2PaymentService.Outcome outcome = v2PaymentService.confirm(
+                authorization, idempotencyKey, paymentConfirmDto);
+        return ResponseEntity.ok()
+                .header("Idempotent-Replayed", Boolean.toString(outcome.isReplayed()))
+                .body(outcome.getResult());
     }
     
     /**
