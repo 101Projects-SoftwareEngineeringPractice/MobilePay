@@ -11,6 +11,14 @@ Run from the repository root:
 acceptance/payment-v1/run.sh
 ```
 
+The reusable fixture also verifies the asset service's independently callable
+Funds Mutation contract, including replay, conflict, deterministic rejection,
+transaction rollback, and synchronized concurrent delivery:
+
+```bash
+acceptance/payment-v1/funds-mutation.sh
+```
+
 Prerequisites are Java, Maven, Docker, curl, jq, and Python 3. The Docker daemon
 must already contain (or be able to pull) `mysql:8.0.37` and `redis:7.2.4`.
 

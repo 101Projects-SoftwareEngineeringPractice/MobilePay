@@ -177,6 +177,10 @@ start_fixture() {
 
   wait_for_http "http://127.0.0.1:$ASSETS_PORT/assets/balance/$PAYER_ID" "$FIXTURE_ROOT/appassets.log"
 
+  if [[ "${MOBILEPAY_ACCEPTANCE_ASSETS_ONLY:-false}" == "true" ]]; then
+    return
+  fi
+
   java -jar payment/target/payment.jar \
     --server.port=0 \
     --spring.datasource.url="jdbc:mysql://127.0.0.1:$MYSQL_PORT/mobilepay?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
