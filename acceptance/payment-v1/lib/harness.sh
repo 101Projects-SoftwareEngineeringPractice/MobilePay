@@ -28,7 +28,7 @@ wait_for_spring_port() {
   local attempts=90
   local port
   while true; do
-    port="$(sed -n 's/.*Tomcat started on port(s): \([0-9][0-9]*\).*/\1/p' "$log_file" | tail -1)"
+    port="$(sed -n 's/.*started on port(s)\{0,1\}:\{0,1\} \([0-9][0-9]*\).*/\1/p' "$log_file" | tail -1)"
     if [[ -n "$port" ]]; then
       echo "$port"
       return
@@ -69,7 +69,7 @@ run_synchronized() {
 
 cleanup_fixture() {
   local pid
-  for pid in "${PAYMENT_PID:-}" "${ASSETS_PROXY_PID:-}" "${ASSETS_PID:-}" "${USER_PID:-}"; do
+  for pid in "${GATEWAY_PID:-}" "${PAYMENT_PID:-}" "${ASSETS_PROXY_PID:-}" "${ASSETS_PID:-}" "${USER_PID:-}"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -86,7 +86,7 @@ cleanup_fixture() {
 report_failure() {
   local status=$?
   echo "Acceptance fixture failed (exit $status); logs: $FIXTURE_ROOT" >&2
-  for file in response.json appassets.log payment.log user.log; do
+  for file in response.json gateway-response.json gateway.log appassets.log payment.log user.log; do
     if [[ -f "$FIXTURE_ROOT/$file" ]]; then
       echo "--- $file" >&2
       tail -100 "$FIXTURE_ROOT/$file" >&2
@@ -111,10 +111,16 @@ build_applications() {
   if [[ -n "${MOBILEPAY_MAVEN_SETTINGS:-}" ]]; then
     settings_args=(-s "$MOBILEPAY_MAVEN_SETTINGS" -gs "$MOBILEPAY_MAVEN_SETTINGS")
   fi
+  local modules="appAssets,appPayment"
+  local packaged_modules=(appAssets appPayment)
+  if [[ "${MOBILEPAY_ACCEPTANCE_GATEWAY_ENABLED:-false}" == "true" ]]; then
+    modules="gateway,$modules"
+    packaged_modules=(gateway "${packaged_modules[@]}")
+  fi
   mvn "${settings_args[@]}" -Dmaven.repo.local="$repo" \
-    -pl appassets,payment -am test -DskipTests
+    -pl "$modules" -am test -DskipTests
   local module
-  for module in appassets payment; do
+  for module in "${packaged_modules[@]}"; do
     mvn "${settings_args[@]}" -Dmaven.repo.local="$repo" -f "$module/pom.xml" \
       org.apache.maven.plugins:maven-jar-plugin:2.4:jar \
       org.springframework.boot:spring-boot-maven-plugin:2.3.4.RELEASE:repackage \
@@ -163,7 +169,7 @@ start_fixture() {
   done
   USER_PORT="$(cat "$FIXTURE_ROOT/user.port")"
 
-  java -jar appassets/target/appassets.jar \
+  java -jar appAssets/target/appAssets.jar \
     --server.port=0 \
     --spring.datasource.url="jdbc:mysql://127.0.0.1:$MYSQL_PORT/appAssets?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
     --spring.datasource.username=root --spring.datasource.password="$MYSQL_PASSWORD" \
@@ -193,13 +199,13 @@ start_fixture() {
     return
   fi
 
-  java -jar payment/target/payment.jar \
+  java -jar appPayment/target/appPayment.jar \
     --server.port=0 \
     --spring.datasource.url="jdbc:mysql://127.0.0.1:$MYSQL_PORT/mobilepay?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
     --spring.datasource.username=root --spring.datasource.password="$MYSQL_PASSWORD" \
     --spring.redis.host=127.0.0.1 --spring.redis.port="$REDIS_PORT" --spring.redis.password="$REDIS_PASSWORD" \
     --spring.cloud.nacos.discovery.enabled=false --spring.cloud.discovery.enabled=false \
-    --appassets.ribbon.listOfServers="127.0.0.1:$PAYMENT_ASSETS_PORT" \
+    --appAssets.ribbon.listOfServers="127.0.0.1:$PAYMENT_ASSETS_PORT" \
     --appUser.ribbon.listOfServers="127.0.0.1:$USER_PORT" --ribbon.eureka.enabled=false \
     --ribbon.ConnectTimeout=5000 --ribbon.ReadTimeout=5000 \
     --payment.recovery.manual-enabled="${MOBILEPAY_ACCEPTANCE_RECOVERY_MANUAL_ENABLED:-false}" \
@@ -214,6 +220,19 @@ start_fixture() {
   PAYMENT_PORT="$(wait_for_spring_port "$FIXTURE_ROOT/payment.log" "$PAYMENT_PID")"
 
   wait_for_http "http://127.0.0.1:$PAYMENT_PORT/v3/api-docs" "$FIXTURE_ROOT/payment.log"
+
+  if [[ "${MOBILEPAY_ACCEPTANCE_GATEWAY_ENABLED:-false}" == "true" ]]; then
+    sed -e "s/PAYMENT_PORT/$PAYMENT_PORT/g" -e "s/REDIS_PORT/$REDIS_PORT/g" \
+      "$SCRIPT_DIR/gateway-application.yml.template" \
+      >"$FIXTURE_ROOT/gateway-application.yml"
+    java -jar gateway/target/gateway.jar \
+      --server.port=0 \
+      --spring.cloud.bootstrap.enabled=false \
+      --spring.config.location="file:$FIXTURE_ROOT/gateway-application.yml" \
+      >"$FIXTURE_ROOT/gateway.log" 2>&1 &
+    GATEWAY_PID=$!
+    GATEWAY_PORT="$(wait_for_spring_port "$FIXTURE_ROOT/gateway.log" "$GATEWAY_PID")"
+  fi
 }
 
 exercise_v1_payment() {

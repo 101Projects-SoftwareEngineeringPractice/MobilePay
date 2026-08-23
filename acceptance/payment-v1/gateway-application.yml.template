@@ -1,0 +1,20 @@
+spring:
+  redis:
+    host: 127.0.0.1
+    port: REDIS_PORT
+    password: mobilepay-acceptance
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+    gateway:
+      routes:
+        - id: payment
+          uri: http://127.0.0.1:PAYMENT_PORT
+          predicates:
+            - Path=/payment/**
+app:
+  internal:
+    secret: mobilepay-acceptance-secret

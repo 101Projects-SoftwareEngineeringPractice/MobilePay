@@ -48,4 +48,4 @@ public interface AssetsClient {
      */
     @PostMapping("/transaction-record")
     Boolean createTransactionRecord(@RequestBody Object transactionRecord);
-} 
+}

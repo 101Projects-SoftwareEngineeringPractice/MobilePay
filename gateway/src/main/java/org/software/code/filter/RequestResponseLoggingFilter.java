@@ -63,7 +63,7 @@ public class RequestResponseLoggingFilter implements GlobalFilter, Ordered {
     HttpHeaders headers = request.getHeaders();
     logMessage.append("  Headers:\n");
     // 遍历并记录请求头信息
-    for (var entry : sanitizeHeaders(headers).entrySet()) {
+    for (Map.Entry<String, String> entry : sanitizeHeaders(headers).entrySet()) {
       logMessage.append("    ").append(entry.getKey()).append(": ").append(entry.getValue()).append("\n");
     }
 

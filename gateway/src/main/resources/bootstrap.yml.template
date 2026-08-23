@@ -52,6 +52,13 @@ spring:
             - Path=/admin/**
           filters:
             - StripPrefix=1
+
+        # Payment service route. Keep the /payment prefix because the
+        # downstream controllers are mapped beneath /payment.
+        - id: appPayment
+          uri: lb://appPayment
+          predicates:
+            - Path=/payment/**
             
       # ======= Global CORS Configuration =======
       globalcors:
