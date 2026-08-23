@@ -34,3 +34,13 @@ Set `MOBILEPAY_ACCEPTANCE_SKIP_BUILD=true` only when both application jars were
 built from the current working tree. Each run uses unique containers, temporary
 ports, isolated databases, and an exit trap that removes its processes and
 containers, making the fixture reusable for later concurrency scenarios.
+
+Before release, run the complete schema, gateway, v1 regression, v2 behavior,
+recovery, concurrency, and observability matrix:
+
+```bash
+acceptance/payment-v1/release-readiness.sh
+```
+
+The ordered deployment and rollback gates are documented in
+`docs/releases/payment-v2-idempotency.md`.

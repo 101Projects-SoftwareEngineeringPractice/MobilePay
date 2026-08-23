@@ -65,8 +65,6 @@ spring:
           uri: lb://payment
           predicates:
             - Path=/payment/**
-          filters:
-            - StripPrefix=1
       globalcors:
         corsConfigurations:
           '[/**]':
