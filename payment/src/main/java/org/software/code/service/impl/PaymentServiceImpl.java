@@ -1,6 +1,5 @@
 package org.software.code.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.*;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
@@ -8,10 +7,13 @@ import com.google.zxing.common.HybridBinarizer;
 import org.software.code.common.result.Result;
 import org.software.code.common.result.ResultEnum;
 import org.software.code.common.util.JwtUtil;
+import org.software.code.common.util.OSSUtil;
 import org.software.code.dto.PaymentConfirmDto;
 import org.software.code.dto.QRCodeParseDto;
-import org.software.code.entity.UserBalance;
-import org.software.code.mapper.UserBalanceMapper;
+import org.software.code.entity.ReceiptTransaction;
+import org.software.code.mapper.ReceiptTransactionMapper;
+import org.software.code.client.UserClient;
+import org.software.code.client.AssetsClient;
 import org.software.code.service.PaymentService;
 import org.software.code.vo.PaymentConfirmVo;
 import org.software.code.vo.QRCodeParseResultVo;
@@ -21,13 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
+
 import java.math.BigDecimal;
 import java.net.URL;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -38,38 +38,61 @@ import java.util.UUID;
 @Service
 public class PaymentServiceImpl implements PaymentService {
 
+
     @Autowired
-    private JwtUtil jwtUtil;
+    private UserClient userClient;
     
     @Autowired
-    private UserBalanceMapper userBalanceMapper;
+    private AssetsClient assetsClient;
+    
+    @Autowired
+    private OSSUtil ossUtil;
+
+    @Autowired
+    private ReceiptTransactionMapper receiptTransactionMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public Result<QRCodeParseResultVo> parseQRCode(String authorization, QRCodeParseDto qrCodeParseDto) {
         try {
-            // 解析图片URL
+            // 检查URL参数
             if (qrCodeParseDto == null || qrCodeParseDto.getQrCode() == null || qrCodeParseDto.getQrCode().isEmpty()) {
-                return Result.instance(ResultEnum.FAILED.getCode(), "请提供二维码图片", null);
+                return Result.instance(ResultEnum.FAILED.getCode(), "请提供二维码图片URL", null);
             }
+
+            // 获取图片URL
+            String imageUrl = qrCodeParseDto.getQrCode();
+            System.out.println("处理图片URL: " + imageUrl);
 
             // 读取图片
             BufferedImage bufferedImage;
-            String qrCode = qrCodeParseDto.getQrCode();
+            try {
+                // 使用URL直接读取图片
+                URL url = new URL(imageUrl);
+                bufferedImage = ImageIO.read(url);
             
-            if (qrCode.startsWith("data:image")) {
-                // 处理Base64编码的图片
-                String base64Image = qrCode.split(",")[1];
-                byte[] imageBytes = Base64.getDecoder().decode(base64Image);
-                bufferedImage = ImageIO.read(new ByteArrayInputStream(imageBytes));
-            } else {
-                // 处理网络URL
-                bufferedImage = ImageIO.read(new URL(qrCode));
+                if (bufferedImage == null) {
+                    // 如果直接读取失败，尝试使用预签名URL
+                    // 这种情况通常出现在私有存储桶中的图片
+                    // 从URL中提取对象键
+                    String objectKey = extractObjectKeyFromUrl(imageUrl);
+                    if (objectKey != null && !objectKey.isEmpty()) {
+                        // 生成预签名URL（5分钟有效期）
+                        String presignedUrl = ossUtil.generatePresignedUrl(objectKey, 5);
+                        System.out.println("生成预签名URL: " + presignedUrl);
+                        // 使用预签名URL读取图片
+                        bufferedImage = ImageIO.read(new URL(presignedUrl));
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("读取图片失败: " + e.getMessage());
+                e.printStackTrace();
+                return Result.instance(ResultEnum.FAILED.getCode(), "无法读取图片: " + e.getMessage(), null);
             }
             
             if (bufferedImage == null) {
-                return Result.instance(ResultEnum.FAILED.getCode(), "无效的图片格式", null);
+                return Result.instance(ResultEnum.FAILED.getCode(), "无效的图片格式或无法访问的URL", null);
             }
 
             // 使用ZXing库解析二维码
@@ -104,21 +127,19 @@ public class PaymentServiceImpl implements PaymentService {
             Long userId = getLongValue(qrCodeData, "userId");
             
             // 解析金额信息，如果存在
-            Integer amount = 0;
+            Double amount = 0.0;
             if (qrCodeData.containsKey("amount")) {
                 String amountStr = qrCodeData.get("amount").toString();
                 try {
-                    // 假设金额以元为单位，需要转换为分
-                    double amountValue = Double.parseDouble(amountStr);
-                    amount = (int)(amountValue * 100);
+                    amount = Double.parseDouble(amountStr);
                 } catch (NumberFormatException e) {
                     // 如果解析失败，使用默认值0
                 }
             }
             
             // 计算折扣和实际金额（这里简单示例，实际可能需要调用其他服务计算）
-            Integer discount = calculateDiscount(targetId, amount);
-            Integer actualAmount = amount - discount;
+            Double discount = calculateDiscount(targetId, amount);
+            Double actualAmount = amount - discount;
             
             // 构建返回结果
             QRCodeParseResultVo resultVo = QRCodeParseResultVo.builder()
@@ -134,12 +155,37 @@ public class PaymentServiceImpl implements PaymentService {
             
             return Result.success("识别成功", resultVo);
             
-        } catch (IOException e) {
-            e.printStackTrace();
-            return Result.instance(ResultEnum.FAILED.getCode(), "图片处理失败", null);
         } catch (Exception e) {
             e.printStackTrace();
-            return Result.instance(ResultEnum.FAILED.getCode(), "服务器内部错误", null);
+            return Result.instance(ResultEnum.FAILED.getCode(), "服务器内部错误: " + e.getMessage(), null);
+        }
+    }
+    
+    /**
+     * 从URL中提取对象键
+     * @param url OSS URL
+     * @return 对象键
+     */
+    private String extractObjectKeyFromUrl(String url) {
+        try {
+            // 假设URL格式为 https://bucket.endpoint/objectKey 或 https://endpoint/bucket/objectKey
+            URL parsedUrl = new URL(url);
+            String path = parsedUrl.getPath();
+            if (path.startsWith("/")) {
+                path = path.substring(1); // 去除开头的斜杠
+            }
+            
+            // 从URL路径中提取对象键，不依赖bucketName
+            // 假设对象键是路径的最后部分
+            String[] parts = path.split("/");
+            if (parts.length > 0) {
+                return path; // 返回完整路径作为对象键
+            }
+            
+            return null;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
         }
     }
     
@@ -192,10 +238,10 @@ public class PaymentServiceImpl implements PaymentService {
     /**
      * 计算折扣（示例方法，实际可能需要调用优惠券服务等）
      */
-    private Integer calculateDiscount(Long targetId, Integer amount) {
+    private Double calculateDiscount(Long targetId, Double amount) {
         // 这里只是示例，实际应该根据用户、商家、活动等信息计算折扣
         // 假设有10%的折扣
-        return amount / 10;
+        return amount * 0.1;
     }
     
     @Override
@@ -204,7 +250,7 @@ public class PaymentServiceImpl implements PaymentService {
         try {
             // 从token中获取用户ID
             String token = authorization.replace("Bearer ", "");
-            Long userId = jwtUtil.extractID(token);
+            Long userId = JwtUtil.extractID(token);
             
             // 验证交易类型
             if (paymentConfirmDto.getType() == 2 && paymentConfirmDto.getBizCategory() == null) {
@@ -225,41 +271,67 @@ public class PaymentServiceImpl implements PaymentService {
             // 生成交易流水号
             String transactionId = generateTransactionId();
             
-            // 从数据库获取用户余额
-            QueryWrapper<UserBalance> queryWrapper = new QueryWrapper<>();
-            queryWrapper.eq("user_id", userId);
-            UserBalance userBalance = userBalanceMapper.selectOne(queryWrapper);
-            
-            if (userBalance == null) {
+            // 通过Feign调用获取用户余额
+            BigDecimal balanceResult = assetsClient.getUserBalance(userId);
+            if (balanceResult == null) {
                 return Result.instance(ResultEnum.FAILED.getCode(), "用户余额信息不存在", null);
             }
             
-            BigDecimal balance = userBalance.getBalance();
-            
-            // 计算交易后余额
+            // 根据交易类型处理余额
             BigDecimal balanceAfter;
             if (paymentConfirmDto.getType() == 1) {
-                // 收入
-                balanceAfter = balance.add(amount);
+                // 收入 - 通过Feign调用增加余额
+                Boolean addResult = assetsClient.addBalance(userId, amount, "支付收入");
+                if (!addResult) {
+                    return Result.instance(ResultEnum.FAILED.getCode(), "余额更新失败", null);
+                }
             } else {
-                // 支出
-                balanceAfter = balance.subtract(amount);
-                if (balanceAfter.compareTo(BigDecimal.ZERO) < 0) {
-                    return Result.instance(ResultEnum.FAILED.getCode(), "余额不足", null);
+                // 支出 - 通过Feign调用扣减余额
+                Boolean deductResult = assetsClient.deductBalance(userId, amount, "支付支出");
+                if (!deductResult) {
+                    return Result.instance(ResultEnum.FAILED.getCode(), "余额不足或扣减失败", null);
                 }
             }
             
-            // 更新用户余额
-            userBalance.setBalance(balanceAfter);
-            userBalance.setUpdateTime(LocalDateTime.now());
-            userBalanceMapper.updateById(userBalance);
+            // 重新获取更新后的余额
+            BigDecimal updatedBalanceResult = assetsClient.getUserBalance(userId);
+            balanceAfter = updatedBalanceResult != null ? updatedBalanceResult : BigDecimal.ZERO;
             
-            // 记录交易（实际应该保存到数据库）
-            // TODO: 保存交易记录到数据库
+            // 通过Feign调用获取用户昵称
+            String userName = userClient.getUserNickname(userId);
+            userName = userName != null ? userName : "用户" + userId;
+            
+            // 通过Feign调用创建交易记录
+            Map<String, Object> transactionRecord = new HashMap<>();
+            transactionRecord.put("transferNumber", transactionId);
+            transactionRecord.put("userId", userId);
+            transactionRecord.put("userName", userName);
+            transactionRecord.put("type", paymentConfirmDto.getType());
+            transactionRecord.put("targetId", paymentConfirmDto.getTargetId());
+            transactionRecord.put("targetType", paymentConfirmDto.getTargetType());
+            transactionRecord.put("targetName", paymentConfirmDto.getTargetName());
+            transactionRecord.put("bizCategory", paymentConfirmDto.getBizCategory());
+            transactionRecord.put("amount", amount);
+            transactionRecord.put("completeTime", LocalDateTime.now());
+            transactionRecord.put("remark", "支付确认");
+            
+            assetsClient.createTransactionRecord(transactionRecord);
             
             // 生成交易完成时间
             LocalDateTime completeTime = LocalDateTime.now();
             DateTimeFormatter formatter = DateTimeFormatter.ISO_DATE_TIME;
+            
+            // 保存收款记录到receipt_transaction表
+            ReceiptTransaction receiptTransaction = ReceiptTransaction.builder()
+                .transactionId(transactionId)
+                .payerId(userId)
+                .receiverId(paymentConfirmDto.getTargetId())
+                .receiverName(paymentConfirmDto.getTargetName())
+                .amount(amount)
+                .timestamp(completeTime)
+                .createTime(completeTime)
+                .build();
+            receiptTransactionMapper.insert(receiptTransaction);
             
             // 构建返回结果
             PaymentConfirmVo confirmVo = PaymentConfirmVo.builder()

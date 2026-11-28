@@ -1,112 +1,139 @@
 package org.software.code.vo;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 用户出行记录VO
+ * 出行记录响应VO
  * 
+ * @author "101"计划《软件工程》实践教材案例团队
  */
 @Data
 @Builder
-public class TransitRecordVo implements Serializable {
+@NoArgsConstructor
+@AllArgsConstructor
+public class TransitRecordVo {
 
-    private static final long serialVersionUID = 1L;
-
+    /**
+     * ID
+     */
+    private Long id;
+    
     /**
      * 用户ID
      */
     private Long userId;
-
-    /**
-     * 出行方式
-     */
-    private String mode;
-
+    
     /**
      * 城市
      */
     private String city;
-
+    
     /**
-     * 进站站点名称
+     * 交通方式
+     */
+    private String mode;
+    
+    /**
+     * 入站站点ID
+     */
+    private Long entrySiteId;
+    
+    /**
+     * 入站站点名称
      */
     private String entrySiteName;
-
+    
+    /**
+     * 入站站点线路
+     */
+    private String entrySiteLine;
+    
+    /**
+     * 入站设备名称
+     */
+    private String entryDeviceName;
+    
+    /**
+     * 入站时间
+     */
+    private LocalDateTime entryTime;
+    
+    /**
+     * 出站站点ID
+     */
+    private Long exitSiteId;
+    
     /**
      * 出站站点名称
      */
     private String exitSiteName;
-
+    
     /**
-     * 进站设备名称
+     * 出站站点线路
      */
-    private String entryDeviceName;
-
+    private String exitSiteLine;
+    
     /**
      * 出站设备名称
      */
     private String exitDeviceName;
-
-    /**
-     * 进站时间
-     */
-    private LocalDateTime entryTime;
-
+    
     /**
      * 出站时间
      */
     private LocalDateTime exitTime;
-
+    
     /**
-     * 原始费用
+     * 行程持续时间（分钟）
+     */
+    private Long durationMinutes;
+    
+    /**
+     * 原始金额
      */
     private BigDecimal amount;
-
+    
     /**
      * 折扣金额
      */
     private BigDecimal discountAmount;
-
+    
     /**
-     * 实际支付金额
+     * 实际金额
      */
     private BigDecimal actualAmount;
-
+    
     /**
-     * 出行状态
+     * 状态（0:正常, 1:异常）
      */
     private Integer status;
-
+    
     /**
      * 状态名称
      */
     private String statusName;
-
+    
     /**
-     * 原因
+     * 异常原因
      */
     private String reason;
-
+    
     /**
      * 交易ID
      */
     private String transactionId;
-
-    /**
-     * 出行时长（分钟）
-     */
-    private Long durationMinutes;
-
+    
     /**
      * 创建时间
      */
     private LocalDateTime createdTime;
-
+    
     /**
      * 更新时间
      */

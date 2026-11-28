@@ -10,10 +10,10 @@
     <packaging>pom</packaging>
     <modules>
         <module>gateway</module>
-        <module>payment</module>
         <module>appUser</module>
         <module>admin</module>
         <module>appassets</module>
+        <module>payment</module>
     </modules>
 
     <dependencyManagement>
@@ -39,7 +39,7 @@
         <java.version>17</java.version>
         <spring-boot.version>2.3.4.RELEASE</spring-boot.version>
         <spring-cloud.version>Hoxton.SR8</spring-cloud.version>
-        <mysql.connector.version>8.0.21</mysql.connector.version>
+        <mysql.connector.version>8.0.22</mysql.connector.version>
         <kafka.version>2.5.0</kafka.version>
         <spring.kafka.version>2.5.5.RELEASE</spring.kafka.version>
         <spring-cloud-alibaba.version>2.2.1.RELEASE</spring-cloud-alibaba.version>

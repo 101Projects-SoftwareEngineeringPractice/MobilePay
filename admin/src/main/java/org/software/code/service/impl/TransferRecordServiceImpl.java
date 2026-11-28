@@ -1,5 +1,6 @@
 package org.software.code.service.impl;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
  * @author "101"计划《软件工程》实践教材案例团队
  */
 @Service
+@DS("assetsdb")
 public class TransferRecordServiceImpl extends ServiceImpl<TransferRecordMapper, TransferRecord> implements TransferRecordService {
     private static final Logger logger = LoggerFactory.getLogger(TransferRecordServiceImpl.class);
 
@@ -107,7 +109,9 @@ public class TransferRecordServiceImpl extends ServiceImpl<TransferRecordMapper,
     }
     
     private String getTypeName(Integer type) {
-        if (type == null) return null;
+        if (type == null) {
+            return null;
+        };
         switch (type) {
             case 1: return "转入";
             case 2: return "转出";
@@ -116,7 +120,9 @@ public class TransferRecordServiceImpl extends ServiceImpl<TransferRecordMapper,
     }
     
     private String getTargetTypeName(Integer targetType) {
-        if (targetType == null) return null;
+        if (targetType == null) {
+            return null;
+        }
         switch (targetType) {
             case 1: return "用户";
             case 2: return "商户";
@@ -126,7 +132,9 @@ public class TransferRecordServiceImpl extends ServiceImpl<TransferRecordMapper,
     }
     
     private String getBizCategoryName(Integer bizCategory) {
-        if (bizCategory == null) return null;
+        if (bizCategory == null) {
+            return null;
+        }
         switch (bizCategory) {
             case 1: return "餐饮";
             case 2: return "出行";

@@ -30,31 +30,45 @@ public class BillsServiceImpl implements BillsService {
     private BillsMapper billsMapper;
 
     private String getTypeName(Integer type) {
-        if (type == null) return "未知";
-        return switch (type) {
-            case 1 -> "收入";
-            case 2 -> "转出";
-            default -> "未知";
-        };
+        if (type == null) {
+            return "未知";
+        }
+        switch (type) {
+            case 1:
+                return "收入";
+            case 2:
+                return "转出";
+            default:
+                return "未知";
+        }
     }
 
     private String getCategoryName(Integer category) {
-        return switch (category) {
-            case 1 -> "餐饮";
-            case 2 -> "出行";
-            case 3 -> "购物";
-            case 4 -> "其他";
-            default -> "未知";
-        };
+        switch (category) {
+            case 1:
+                return "餐饮";
+            case 2:
+                return "出行";
+            case 3:
+                return "购物";
+            case 4:
+                return "其他";
+            default:
+                return "未知";
+        }
     }
 
     private String getTargetTypeName(Integer type) {
-        return switch (type) {
-            case 1 -> "用户";
-            case 2 -> "商户";
-            case 3 -> "银行卡";
-            default -> "未知";
-        };
+        switch (type) {
+            case 1:
+                return "用户";
+            case 2:
+                return "商户";
+            case 3:
+                return "银行卡";
+            default:
+                return "未知";
+        }
     }
 
     @Override
@@ -118,13 +132,15 @@ public class BillsServiceImpl implements BillsService {
         QueryWrapper<TransferRecord> wrapper = new QueryWrapper<>();
         wrapper.eq("user_id", userId);
 
-        if(StringUtils.isNotBlank(scene))
-            if(scene.equals("bills")) //bills时添加条件
+        if(StringUtils.isNotBlank(scene)) {
+            if (scene.equals("bills")) //bills时添加条件
             {
-                if (StringUtils.isNotBlank(startTime))
+                if (StringUtils.isNotBlank(startTime)) {
                     wrapper.ge("complete_time", startTime);
-                if (StringUtils.isNotBlank(endTime))
+                }
+                if (StringUtils.isNotBlank(endTime)) {
                     wrapper.le("complete_time", endTime);
+                }
                 if (type != null) {
                     wrapper.eq("type", type);
                 }
@@ -134,11 +150,10 @@ public class BillsServiceImpl implements BillsService {
                             .or().like("transfer_number", keyString)
                     );
                 }
-            }
-            else{ //index时添加条件
+            } else { //index时添加条件
                 wrapper.last("LIMIT " + num);
             }
-
+        }
         wrapper.orderByDesc("complete_time");
 
         List<TransferRecord> records = billsMapper.selectList(wrapper);

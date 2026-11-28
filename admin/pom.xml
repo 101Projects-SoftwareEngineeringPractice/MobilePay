@@ -18,13 +18,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
             <version>${spring-boot.version}</version>
         </dependency>
-        
+
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
             <version>1.7.30</version>
         </dependency>
-        
+
         <!-- Data Access -->
         <dependency>
             <groupId>com.baomidou</groupId>
@@ -36,12 +36,17 @@
             <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>3.5.12</version>
         </dependency>
+        <!-- https://baomidou.com/guides/dynamic-datasource/  -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>dynamic-datasource-spring-boot-starter</artifactId>
+            <version>4.3.1</version>
+        </dependency>
         <dependency>
             <groupId>mysql</groupId>
             <artifactId>mysql-connector-java</artifactId>
             <version>8.0.23</version>
         </dependency>
-        
         <!-- Redis Cache -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -52,7 +57,7 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-pool2</artifactId>
         </dependency>
-        
+
         <!-- Spring Cloud & Service Discovery -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
@@ -63,19 +68,19 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
-        
+
         <!-- Validation -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
-        
+
         <!-- Cache -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-cache</artifactId>
         </dependency>
-        
+
         <!-- JSON Processing -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
@@ -85,7 +90,7 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>
         </dependency>
-        
+
         <!-- JWT -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
@@ -103,7 +108,7 @@
             <version>0.11.5</version>
         </dependency>
 
-        
+
         <!-- Utility Libraries -->
         <dependency>
             <groupId>cn.hutool</groupId>
@@ -144,14 +149,14 @@
             <artifactId>javase</artifactId>
             <version>3.4.1</version>
         </dependency>
-        
+
         <!-- API Documentation -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-ui</artifactId>
             <version>1.8.0</version>
         </dependency>
-        
+
         <!-- Excel Operations -->
         <dependency>
             <groupId>org.apache.poi</groupId>
@@ -163,7 +168,7 @@
             <artifactId>poi-ooxml</artifactId>
             <version>5.2.3</version>
         </dependency>
-        
+
         <!-- AOP for aspect programming -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

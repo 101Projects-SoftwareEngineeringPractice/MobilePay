@@ -1,5 +1,6 @@
 package org.software.code.service.impl;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
  * @author "101"计划《软件工程》实践教材案例团队
  */
 @Service
+@DS("paymentdb")
 public class TransitRecordServiceImpl extends ServiceImpl<TransitRecordMapper, TransitRecord> implements TransitRecordService {
     private static final Logger logger = LoggerFactory.getLogger(TransitRecordServiceImpl.class);
 
@@ -162,7 +164,9 @@ public class TransitRecordServiceImpl extends ServiceImpl<TransitRecordMapper, T
     }
     
     private String getStatusName(Integer status) {
-        if (status == null) return null;
+        if (status == null) {
+            return null;
+        }
         switch (status) {
             case 0: return "正常";
             case 1: return "支付异常";

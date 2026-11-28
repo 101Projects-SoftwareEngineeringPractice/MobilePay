@@ -3,7 +3,6 @@ package org.software.code.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.software.code.common.result.Result;
 import org.software.code.common.util.JwtUtil;
-import org.software.code.dto.UserAuditSubmitRequest;
 import org.software.code.entity.UserAudit;
 import org.software.code.mapper.UserAuditMapper;
 import org.software.code.mapper.UserMapper;
@@ -33,7 +32,7 @@ public class UserAuditServiceImpl implements UserAuditService {
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Result<?> submitAudit(String token, UserAuditSubmitRequest request) {
+    public Result<?> submitAudit(String token, String realName, String idCard, String idCardFrontUrl, String idCardBackUrl) {
         try {
             // 从token中提取用户ID
             long userId = JwtUtil.extractID(token);
@@ -50,32 +49,23 @@ public class UserAuditServiceImpl implements UserAuditService {
             UserAudit userAudit;
             if (existingAudit != null) {
                 // 如果已经通过审核，不允许再次提交
-                if ("approved".equals(existingAudit.getStatus())) {
-                    return Result.failed("您的资料已通过审核，无需重新提交");
-                }
-                
-                // 更新现有记录
                 userAudit = existingAudit;
-                userAudit.setRealName(request.getRealName());
-                userAudit.setIdCardFront(request.getIdCardFrontUrl());
-                userAudit.setIdCardBack(request.getIdCardBackUrl());
-                userAudit.setStatus("pending"); // 重置为待审核状态
-                userAudit.setRejectReason(""); // 清空拒绝原因
+                userAudit.setRealName(realName);
+                userAudit.setIdCardFront(idCardFrontUrl);
+                userAudit.setIdCardBack(idCardBackUrl);
+                userAudit.setIdCard(idCard);
                 userAudit.setSubmitTime(LocalDateTime.now());
-                userAudit.setAuditTime(null); // 清空审核时间
-                
                 userAuditMapper.updateById(userAudit);
             } else {
-                // 创建新记录
+                // 创建新的审核记录
                 userAudit = new UserAudit();
                 userAudit.setUserId(userId);
-                userAudit.setRealName(request.getRealName());
-                userAudit.setIdCardFront(request.getIdCardFrontUrl());
-                userAudit.setIdCardBack(request.getIdCardBackUrl());
-                userAudit.setStatus("pending"); // 默认待审核
-                userAudit.setRejectReason("");
+                userAudit.setRealName(realName);
+                userAudit.setIdCardFront(idCardFrontUrl);
+                userAudit.setIdCardBack(idCardBackUrl);
+                userAudit.setIdCard(idCard);
+                userAudit.setStatus("pending");
                 userAudit.setSubmitTime(LocalDateTime.now());
-                
                 userAuditMapper.insert(userAudit);
             }
             

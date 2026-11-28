@@ -64,6 +64,7 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
         "/app/user/register",
         "/app/user/login",
         "/app/verifyCode",
+        "/app/user/password/reset",
         "/admin/v3/api-docs",
         "/user/v3/api-docs",
         "/swagger-ui",
